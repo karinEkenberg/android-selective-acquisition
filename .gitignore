@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Forensic data: NEVER commit ---
+# Data acquired from phones is evidence and personal data.
+extractions/
+output/
+evidence/
+*.img
+*.dd
+*.e01
+*.ab
+*.tar
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+logs/
+*.log
