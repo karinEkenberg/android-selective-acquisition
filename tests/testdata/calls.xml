@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<calls count="6">
+  <call number="+46701740605" duration="125" date="1796900400000" type="2" presentation="1" readable_date="2026-12-10 11:00" contact_name="Anna Testsson" />
+  <call number="+46701740606" duration="47" date="1796995800000" type="1" presentation="1" readable_date="2026-12-11 13:30" contact_name="Bertil Provsson" />
+  <call number="+46701740607" duration="0" date="1797015600000" type="3" presentation="1" readable_date="2026-12-11 19:00" contact_name="Cecilia Exempel" />
+  <call number="+46701740608" duration="312" date="1797067200000" type="1" presentation="1" readable_date="2026-12-12 09:20" contact_name="Daniel Fiktiv" />
+  <call number="+46701740699" duration="0" date="1797116700000" type="3" presentation="1" readable_date="2026-12-12 23:05" contact_name="(Unknown)" />
+  <call number="+46701740609" duration="61" date="1797157800000" type="2" presentation="1" readable_date="2026-12-13 10:30" contact_name="Eva Labb" />
+</calls>

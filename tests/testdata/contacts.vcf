@@ -1,0 +1,35 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Testsson;Anna;;;
+FN:Anna Testsson
+TEL;TYPE=CELL:+46701740605
+EMAIL:anna.testsson@example.com
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Provsson;Bertil;;;
+FN:Bertil Provsson
+TEL;TYPE=CELL:+46701740606
+EMAIL:bertil.provsson@example.com
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Exempel;Cecilia;;;
+FN:Cecilia Exempel
+TEL;TYPE=CELL:+46701740607
+EMAIL:cecilia.exempel@example.com
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Fiktiv;Daniel;;;
+FN:Daniel Fiktiv
+TEL;TYPE=CELL:+46701740608
+EMAIL:daniel.fiktiv@example.com
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Labb;Eva;;;
+FN:Eva Labb
+TEL;TYPE=CELL:+46701740609
+EMAIL:eva.labb@example.com
+END:VCARD
