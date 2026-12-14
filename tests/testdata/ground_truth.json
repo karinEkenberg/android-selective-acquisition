@@ -1,0 +1,140 @@
+{
+  "description": "Exactly what is loaded onto the test device. Compare acquisition output with this.",
+  "contacts": [
+    {
+      "name": "Anna Testsson",
+      "phone": "+46701740605",
+      "email": "anna.testsson@example.com"
+    },
+    {
+      "name": "Bertil Provsson",
+      "phone": "+46701740606",
+      "email": "bertil.provsson@example.com"
+    },
+    {
+      "name": "Cecilia Exempel",
+      "phone": "+46701740607",
+      "email": "cecilia.exempel@example.com"
+    },
+    {
+      "name": "Daniel Fiktiv",
+      "phone": "+46701740608",
+      "email": "daniel.fiktiv@example.com"
+    },
+    {
+      "name": "Eva Labb",
+      "phone": "+46701740609",
+      "email": "eva.labb@example.com"
+    }
+  ],
+  "sms": [
+    {
+      "address": "+46701740605",
+      "type": "received",
+      "time_utc": "2026-12-10 09:15",
+      "body": "Hi! Are we meeting at 12?"
+    },
+    {
+      "address": "+46701740605",
+      "type": "sent",
+      "time_utc": "2026-12-10 09:17",
+      "body": "Yes, see you at the cafe."
+    },
+    {
+      "address": "+46701740606",
+      "type": "received",
+      "time_utc": "2026-12-11 14:02",
+      "body": "The package code is 4711."
+    },
+    {
+      "address": "+46701740607",
+      "type": "sent",
+      "time_utc": "2026-12-11 18:30",
+      "body": "Send me the pictures from Saturday please"
+    },
+    {
+      "address": "+46701740607",
+      "type": "received",
+      "time_utc": "2026-12-11 18:45",
+      "body": "Sent them by mail now."
+    },
+    {
+      "address": "+46701740608",
+      "type": "received",
+      "time_utc": "2026-12-12 08:05",
+      "body": "Meeting moved to Monday."
+    },
+    {
+      "address": "+46701740699",
+      "type": "received",
+      "time_utc": "2026-12-12 22:41",
+      "body": "Unknown sender test message (not a contact)."
+    },
+    {
+      "address": "+46701740609",
+      "type": "sent",
+      "time_utc": "2026-12-13 10:10",
+      "body": "Test with special characters: åäö ÅÄÖ & <tag> \"quotes\""
+    }
+  ],
+  "calls": [
+    {
+      "number": "+46701740605",
+      "type": "outgoing",
+      "time_utc": "2026-12-10 11:00",
+      "duration_s": 125
+    },
+    {
+      "number": "+46701740606",
+      "type": "incoming",
+      "time_utc": "2026-12-11 13:30",
+      "duration_s": 47
+    },
+    {
+      "number": "+46701740607",
+      "type": "missed",
+      "time_utc": "2026-12-11 19:00",
+      "duration_s": 0
+    },
+    {
+      "number": "+46701740608",
+      "type": "incoming",
+      "time_utc": "2026-12-12 09:20",
+      "duration_s": 312
+    },
+    {
+      "number": "+46701740699",
+      "type": "missed",
+      "time_utc": "2026-12-12 23:05",
+      "duration_s": 0
+    },
+    {
+      "number": "+46701740609",
+      "type": "outgoing",
+      "time_utc": "2026-12-13 10:30",
+      "duration_s": 61
+    }
+  ],
+  "browser_visits_manual": [
+    "https://example.com/",
+    "https://en.wikipedia.org/wiki/Digital_forensics",
+    "https://www.iso.org/standard/44381.html"
+  ],
+  "files": [
+    {
+      "device_path": "/sdcard/DCIM/IMG_20261212_153000.jpg",
+      "size": 5646,
+      "sha256": "3996e753dd4c7c4fff7a51e24a7cddd2fcb324197ec7b3ebbc06c93844594604"
+    },
+    {
+      "device_path": "/sdcard/Download/budget.csv",
+      "size": 32,
+      "sha256": "41ea2b8c18e52af6bbf6df9507c5570acd0c98fc6dd926074b62a83d1d57b6fe"
+    },
+    {
+      "device_path": "/sdcard/Download/meeting_notes.txt",
+      "size": 56,
+      "sha256": "fa7365bd5b5e2fbf7254ea3999f69c1487431af44d6e615e56a54e6541175692"
+    }
+  ]
+}
