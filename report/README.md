@@ -1,10 +1,37 @@
-# Report
+# Title
 
-Drafts of the degree report and the presentation.
+Karin Ekenberg, David Lindskog  
+IT Security Engineer  
+Enköping Vocational College  
+Oscar Lindqvist  
+Submission date: [Date]
 
-- 10–20 pages of text, Times New Roman 12, PDF or Word.
-- Summary in both Swedish and English.
-- Submit in the Teams channel by **22 January 2027**.
+## Abstract
+Briefly describe the purpose, method, key findings, and conclusion.
 
-Note: AI must not be used to write report content (allowed for structure ideas,
-proofreading and translation of sources we have read).
+## Table of Contents
+List the headings and page numbers.
+
+## Introduction
+Provide the subject background, problem statement, purpose, research question, and any scope limitations.
+
+## Background and Theory
+Present relevant information and previous research.
+
+## Method
+Describe how the work was carried out and how material was collected and analyzed.
+
+## Results
+Present the findings without interpretation.
+
+## Analysis and Discussion
+Explain what the results mean, how they relate to the research question, and whether the work has any limitations.
+
+## Conclusion
+Briefly answer the research question and suggest possible areas for further research.
+
+## References
+Use IEEE style. Number citations consecutively in the text and list the corresponding sources here.
+
+## Appendices
+Include appendices here.
