@@ -162,18 +162,74 @@ Documented honestly so the report can discuss them:
    file system vs physical acquisition, preservation) rather than paths [S15, S16].
    They support the acquisition levels in this map, not the individual paths.
 
-## Read-only verification on the test device (for #12)
+## Verification on the test device
 
-When paths are confirmed, use commands that only read:
+Done 2026-12-18, 09:37–10:29 (CET), by Karin. Device: **Samsung Galaxy A15
+(SM-A155F), Android 16 (SDK 36)**, ADB as `uid=2000(shell)`, no root.
+Every command was logged with a PowerShell transcript (kept outside the repo).
+Verification commands only read. Loading test data changed the device and is
+marked as *preparation*.
 
-```bash
-adb shell content query --uri content://sms --projection _id:date   # counts/columns only
-adb shell content query --uri content://call_log/calls --projection _id:date
-adb shell content query --uri content://media/external/images/media --projection _data
-adb shell ls -la /sdcard/DCIM
+### Result per artifact
+
+| Artifact | Expected (map) | Observed | Match |
+|---|---|---|---|
+| SMS via `content://sms` | Readable without root | Readable (empty before test data, 7 rows after) | ✅ |
+| `mmssms.db` folder in `/data/user_de/0/...` | Root only | `Permission denied` | ✅ |
+| Default SMS app | (any) | `com.google.android.apps.messaging` | info |
+| Call log via `content://call_log/calls` | Readable without root | Readable, 6 rows match `ground_truth.json` | ✅ |
+| Call log package `com.android.providers.contacts` | AOSP name | `No such file or directory`; device has `com.samsung.android.providers.contacts` | ❌ vendor |
+| Images in `/sdcard/DCIM` | Readable without root | Listed with `ls -la`; SHA-256 of 3 test files identical to `ground_truth.json` | ✅ |
+| Screenshots location | `Pictures/` on many devices | `DCIM/Screenshots/` | ❌ vendor |
+| MediaStore via `content://media/external/images/media` | Readable without root | 12 rows incl. test image and camera photos | ✅ |
+| MediaStore package | `com.google.android.providers.media.module` | Present, plus `com.android.providers.media` and `com.samsung.android.providers.media` | ⚠️ which one holds `external.db` not confirmed (root needed) |
+| `/sdcard/Android/data/` | "Do not rely on it" | Listable by shell (shell is in group `ext_data_rw`) | ⚠️ readable on this device |
+| Chrome `History` | Root only | `Permission denied` | ✅ |
+| Chrome folder in `Android/data` | No history there | Only `files/` (dated 2026-04-05) | ✅ |
+| Samsung Internet `History` | Root only | `Permission denied` | ✅ |
+| Google Messages `bugle_db` | Root only | `Permission denied` | ✅ |
+
+### Other observations
+
+- **The shell user cannot write SMS by default.** `content insert --uri content://sms`
+  returned no error, but no row was written. The shell holds `WRITE_SMS` [S1], but
+  the AppOps check for non-default SMS apps blocked it [S13]. Test data was loaded
+  after a temporary `appops set com.android.shell WRITE_SMS allow`, reset to
+  `default` afterwards. This supports integrity: messages cannot be added over ADB
+  without an explicit, visible change of settings.
+- **The shell user can write the call log** (`WRITE_CALL_LOG` [S1]) without extra steps.
+- **Three different times for one image:** filename/EXIF 2026-12-12 15:30, file
+  modification time 2026-12-15 09:56, MediaStore `date_added` 2026-12-15 12:34.
+  The time depends on where it is read.
+- **Samsung "Auto Blocker" / USB connection** can drop ADB access; the device had
+  to be reconnected once during the session.
+- **Extra files:** `sms.xml`, `calls.xml` and `contacts.vcf` (import files) remain in
+  `/sdcard/Download/`. They are not in `ground_truth.json`.
+
+### Commands used (read-only)
+
+```powershell
+adb -s <serial> shell getprop ro.build.version.release
+adb -s <serial> shell id
+adb -s <serial> shell cmd role get-role-holders android.app.role.SMS
+adb -s <serial> shell content query --uri content://sms --projection _id:address:date
+adb -s <serial> shell content query --uri content://call_log/calls --projection _id:number:type:date
+adb -s <serial> shell content query --uri content://media/external/images/media --projection _id:_data:date_added
+adb -s <serial> shell ls -la /sdcard/DCIM/
+adb -s <serial> shell sha256sum /sdcard/DCIM/IMG_20261212_153000.jpg
+adb -s <serial> shell ls /data/data/com.android.chrome/app_chrome/Default/
+adb -s <serial> shell pm list packages
 ```
 
-Log each command with the audit log (#7) so the verification itself is documented.
+Always pass `-s <serial>`: during the session a second device briefly appeared and
+commands without `-s` failed.
+
+### Consequences for the tool (#12)
+
+- Use the **content provider URIs**, not package paths, for SMS, call log and
+  MediaStore. They worked unchanged on Samsung, where the package names differ.
+- Treat Chrome, Samsung Internet and Google Messages (RCS) as **root only** and
+  log them as "not acquired" when there is no root.
 
 ## Sources
 
