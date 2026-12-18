@@ -16,10 +16,25 @@ List the headings and page numbers.
 Provide the subject background, problem statement, purpose, research question, and any scope limitations.
 
 ## Background and Theory
-Present relevant information and previous research.
+In digital forensics, data acquisition is of utmost importance and is a critical step in preserving evidence. Choosing the right acquisition method requires an understanding of the evidentiary requirements and the state of the system. A full image is a bit-by-bit copy of the entire physical storage medium. It is created through static acquisition, which is performed on a powered-off system using software- or hardware-based write blockers to prevent any changes to the data (Chapter 5).
+
+This method has both advantages and disadvantages. It preserves the entire system, including unallocated space and deleted data, which gives it high evidentiary value in legal proceedings. However, the process is time-consuming, and a great deal of irrelevant system data is also collected (Chapters 5, 10, and 11).
+
+Selective acquisition is used in digital forensics and incident response. It allows specific files, logs, and system artifacts to be collected in a targeted manner (Chapters 5 and 6). Live acquisition can be performed on systems that have not been shut down, allowing data in RAM, active processes, and network connections to be preserved (Chapter 5). Relevant evidentiary artifacts can be extracted using tools such as KAPE, which can also be used to identify indicators of a data breach (Chapter 6). This method offers several advantages: it is fast to perform and provides immediate access to evidence for incident response (Chapters 5 and 6). However, it does not provide access to data in unallocated space or to deleted files that require more in-depth recovery (Chapters 5 and 10).
+
+NIST SP 800-86: Forensic Framework
+To ensure and maintain chain of custody and provide a forensic structure for our methodology, we apply NIST SP 800-86 to our work. The forensic framework consists of the following phases (Chapters 5 and 11):
+
+Collection: Collect and select relevant evidence data using the chosen acquisition method and in a format that the tool can process. Verify its integrity using write protection and hashing (Chapter 5).
+
+Examination: Extract and sort the data, and identify relevant artifacts (Chapter 6).
+
+Analysis: Reconstruct timelines and conduct an in-depth technical analysis (Chapters 11 and 6).
+
+Reporting: Document the process, including the methodology, tools, evidence data, and conclusions. The report should be suitable for legal or technical decision-making (Chapter 11).
 
 ## Method
-# Method
+We will apply the selective acquisition method described in Section 3.1, under “Background and Theory,” to evaluate how effective our tool is during testing. We will structure the work according to the phases described in NIST SP 800-86, as outlined in Section 3.2, under “Background and Theory.” The tool will be used during the collection phase to enable us to selectively preserve the artifacts chosen for the tests. These artifacts will then be examined and analyzed in accordance with the framework’s recommendations.
 
 ## Test device
 
