@@ -203,6 +203,10 @@ marked as *preparation*.
   The time depends on where it is read.
 - **Samsung "Auto Blocker" / USB connection** can drop ADB access; the device had
   to be reconnected once during the session.
+- **Test data deviates from `ground_truth.json`:** only **7 of 8 SMS** were loaded.
+  The SMS from +46701740609 with special characters (`åäö ÅÄÖ & <tag> "quotes"`)
+  was left out on purpose (Karin's decision, 2026-12-18), because PowerShell
+  quoting made it unreliable to insert. Expect 7 SMS when comparing acquisitions.
 - **Extra files:** `sms.xml`, `calls.xml` and `contacts.vcf` (import files) remain in
   `/sdcard/Download/`. They are not in `ground_truth.json`.
 
