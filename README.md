@@ -35,6 +35,25 @@ android-acquisition --help
 
 Requires Python 3.10+ and [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) (`adb`).
 
+## Connect and read device info
+
+1. Turn on USB debugging on the phone, connect the cable, unlock the phone
+   and accept the "Allow USB debugging?" prompt.
+2. Run the tool. If `adb` is not on PATH, point to the platform-tools folder with `--adb`:
+
+```powershell
+android-acquisition --adb E:\platform-tools-latest-windows --serial R58X409D2EB
+```
+
+The tool checks that adb exists and that the device is connected and authorized,
+then reads manufacturer, model, Android version, SDK level, security patch and
+build fingerprint with `adb shell getprop` (read-only). The result is printed and
+saved to `extractions/<serial>_<UTC time>/device_info.json`, together with every
+adb command that was run, so the audit log can use it.
+
+Without `--serial` the tool uses the only connected device and stops if there are several.
+The ADB environment variable can be used instead of `--adb`.
+
 ## Rules
 
 - `main` must always run. One branch per issue, e.g. `us-06-hash`.
