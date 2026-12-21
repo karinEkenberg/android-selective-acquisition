@@ -1,9 +1,15 @@
 """Thin wrapper around the adb command-line tool.
 
-Every command that is run is recorded in ``Adb.history`` so that the audit log
-(see audit_log.py, issue #11) can show exactly what was done to the device.
+Every command that is run is recorded in ``Adb.history`` and, if set, passed to
+``Adb.on_command`` straight away, so the audit log (audit_log.py, issue #11)
+shows exactly what was done to the device.
 
-Only read-only commands are used here: ``adb devices`` and ``getprop``.
+Only read-only commands are used here: ``adb version``, ``adb devices`` and ``getprop``.
+
+IMEI: on Android 10 and later the IMEI is protected by the privileged
+permission READ_PRIVILEGED_PHONE_STATE, which the adb shell user does not have.
+Without root it cannot be read over adb, so the examiner enters it by hand
+(dial *#06#) and the log marks it as entered by the examiner.
 """
 
 from __future__ import annotations
@@ -14,12 +20,14 @@ import subprocess
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 DEFAULT_TIMEOUT = 30  # seconds
 
 # Device properties read with "adb shell getprop <name>".
 DEVICE_PROPERTIES = {
     "manufacturer": "ro.product.manufacturer",
+    "hardware_serial": "ro.serialno",
     "model": "ro.product.model",
     "android_version": "ro.build.version.release",
     "sdk_level": "ro.build.version.sdk",
@@ -36,9 +44,12 @@ class AdbError(Exception):
 class CommandRecord:
     """One adb command that was run, kept for the audit log."""
 
-    timestamp_utc: str
+    started_utc: str
+    finished_utc: str
     command: list[str]
-    returncode: int
+    returncode: int | None  # None if adb could not be started at all
+    stdout_bytes: int = 0
+    error: str | None = None
 
 
 @dataclass
@@ -47,6 +58,7 @@ class DeviceInfo:
 
     serial: str
     manufacturer: str
+    hardware_serial: str
     model: str
     android_version: str
     sdk_level: str
@@ -68,7 +80,8 @@ class Device:
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    """Current time in UTC, ISO 8601 with milliseconds, e.g. 2026-12-21T13:40:01.123+00:00."""
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
 def find_adb(adb_path: str | None = None) -> str:
@@ -82,7 +95,7 @@ def find_adb(adb_path: str | None = None) -> str:
         if path.is_dir():
             path = path / ("adb.exe" if os.name == "nt" else "adb")
         if path.is_file():
-            return str(path)
+            return str(path.resolve())
         raise AdbError(f"adb was not found at: {candidate}")
 
     found = shutil.which("adb")
@@ -117,6 +130,12 @@ class Adb:
         self.timeout = timeout
         self.serial: str | None = None
         self.history: list[CommandRecord] = []
+        self.on_command: Callable[[CommandRecord], object] | None = None
+
+    def _remember(self, record: CommandRecord) -> None:
+        self.history.append(record)
+        if self.on_command:
+            self.on_command(record)
 
     def run(self, *args: str, check: bool = True) -> str:
         """Run adb with the given arguments and return stdout as text."""
@@ -136,16 +155,39 @@ class Adb:
                 timeout=self.timeout,
             )
         except subprocess.TimeoutExpired as exc:
-            self.history.append(CommandRecord(started, command, -1))
-            raise AdbError(f"adb did not answer within {self.timeout} s: {' '.join(args)}") from exc
+            message = f"adb did not answer within {self.timeout} s: {' '.join(args)}"
+            self._remember(CommandRecord(started, utc_now(), command, -1, 0, message))
+            raise AdbError(message) from exc
         except OSError as exc:
-            raise AdbError(f"Could not start adb ({self.adb}): {exc}") from exc
+            message = f"Could not start adb ({self.adb}): {exc}"
+            self._remember(CommandRecord(started, utc_now(), command, None, 0, message))
+            raise AdbError(message) from exc
 
-        self.history.append(CommandRecord(started, command, result.returncode))
-        if check and result.returncode != 0:
-            message = (result.stderr or result.stdout).strip()
-            raise AdbError(f"adb {' '.join(args)} failed: {message}")
+        error = None
+        if result.returncode != 0:
+            error = (result.stderr or result.stdout).strip() or f"exit code {result.returncode}"
+        self._remember(
+            CommandRecord(
+                started_utc=started,
+                finished_utc=utc_now(),
+                command=command,
+                returncode=result.returncode,
+                stdout_bytes=len(result.stdout.encode("utf-8")),
+                error=error,
+            )
+        )
+        if check and error:
+            raise AdbError(f"adb {' '.join(args)} failed: {error}")
         return result.stdout
+
+    def version(self) -> str:
+        """First line of "adb version", e.g. "Android Debug Bridge version 1.0.41"."""
+        serial, self.serial = self.serial, None
+        try:
+            lines = self.run("version").strip().splitlines()
+            return " / ".join(line.strip() for line in lines[:2])
+        finally:
+            self.serial = serial
 
     def list_devices(self) -> list[Device]:
         # Run without -s so all connected devices are listed.

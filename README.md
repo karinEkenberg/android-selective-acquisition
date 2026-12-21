@@ -35,24 +35,40 @@ android-acquisition --help
 
 Requires Python 3.10+ and [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) (`adb`).
 
-## Connect and read device info
+## Run an acquisition
 
 1. Turn on USB debugging on the phone, connect the cable, unlock the phone
    and accept the "Allow USB debugging?" prompt.
-2. Run the tool. If `adb` is not on PATH, point to the platform-tools folder with `--adb`:
+2. Run the tool. `--examiner` is required. If `adb` is not on PATH, point to the
+   platform-tools folder with `--adb`:
 
 ```powershell
-android-acquisition --adb E:\platform-tools-latest-windows --serial R58X409D2EB
+android-acquisition --adb E:\platform-tools-latest-windows\platform-tools --serial R58X409D2EB --examiner "Karin Ekenberg" --case-id TEST-01
 ```
 
 The tool checks that adb exists and that the device is connected and authorized,
-then reads manufacturer, model, Android version, SDK level, security patch and
-build fingerprint with `adb shell getprop` (read-only). The result is printed and
-saved to `extractions/<serial>_<UTC time>/device_info.json`, together with every
-adb command that was run, so the audit log can use it.
+then reads manufacturer, model, serial, Android version, SDK level, security patch
+and build fingerprint with `adb shell getprop` (read-only).
+
+Every step and every adb command is written to an audit log, and every acquired
+file is hashed with SHA-256. The output goes to `extractions/<serial>_<UTC time>/`
+(never committed to git). See [docs/audit-log.md](docs/audit-log.md) for the
+fields and how they map to the requirements.
+
+The IMEI cannot be read over adb without root on Android 10+. Dial `*#06#` on the
+phone and add `--imei <number>` if it should be in the log.
 
 Without `--serial` the tool uses the only connected device and stops if there are several.
 The ADB environment variable can be used instead of `--adb`.
+
+## Verify a run
+
+```powershell
+android-acquisition --verify extractions\R58X409D2EB_20261221T140000Z
+```
+
+Checks the log against its stored hash, the hash chain between entries, and every
+acquired file against `hashes.sha256`. Anyone with the folder can run it.
 
 ## Rules
 
