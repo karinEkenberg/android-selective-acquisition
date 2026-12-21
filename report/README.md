@@ -110,6 +110,205 @@ Since the phone was factory reset and had no SIM card, not all sample data could
 
 `sms.xml` and `calls.xml` could not be imported on the phone and were left in the `Download` folder.
 
+## Artifact mapping and test data
+
+### Mapping from documentation first
+
+Before any commands were run against the test device, the artifacts in scope (SMS/MMS, call log, images and web history) were mapped from documentation and published forensic sources. The result is in [`docs/artifact-map.md`](artifact-map.md).
+
+The mapping was done this way for three reasons:
+
+- **Non-intrusive.** No commands are run on a device to find the paths, so the mapping itself leaves no traces on evidence.
+- **Reproducible.** Anyone can check each row by reading the cited source.
+- **Usable in real cases.** An investigator can use the map on an unknown device without first exploring it.
+
+The map was then checked on the test device with read-only commands only. The goal was to see whether the documentation matched a real, current phone, and to find vendor differences.
+
+### Logging and identification
+
+All commands were run in Windows PowerShell from the `platform-tools` folder. A PowerShell transcript was started before the first command and saved to an external drive, so that every command and its output is logged.
+
+The device was identified over ADB, without root:
+
+```powershell
+./adb devices
+./adb -s <serial> shell getprop ro.product.manufacturer
+./adb -s <serial> shell getprop ro.product.model
+./adb -s <serial> shell getprop ro.build.version.release
+./adb -s <serial> shell id
+```
+
+Result:
+
+- **Device:** Samsung Galaxy A15 (SM-A155F), Android 16
+- **User:** `uid=2000(shell)`, which means no root, as expected. This matches the map.
+- **Groups:** the `shell` user is a member of `sdcard_rw`, which means shared storage (for example images) can be read. This also matches the map.
+
+At first, a second device (an emulator) was also connected, which made commands without a serial fail. From this point, every command was run with `-s <serial>` so that it could only reach the test device.
+
+<img width="1115" height="628" alt="13" src="https://github.com/user-attachments/assets/14de7889-d042-4825-9962-83970b739805" />
+
+### SMS and call log: access
+
+The SMS and call log content providers were queried without root:
+
+```powershell
+./adb -s <serial> shell cmd role get-role-holders android.app.role.SMS
+./adb -s <serial> shell content query --uri content://sms --projection _id
+./adb -s <serial> shell content query --uri content://call_log/calls --projection _id
+./adb -s <serial> shell ls /data/user_de/0/com.android.providers.telephony/databases/
+./adb -s <serial> shell ls /data/data/com.android.providers.contacts/databases/
+```
+
+Results:
+
+- Both queries returned `No result found.` This means that the data **could be accessed**, but was empty. If access had been missing, the answer would have been `Permission denial`. This matches the map: SMS and call log can be read without root.
+- The default SMS app is Google Messages (`com.google.android.apps.messaging`). According to the map, SMS still ends up in the system SMS database. RCS chats most likely end up only in Google Messages' own database, which requires root.
+- The SMS database folder returned `Permission denied`. The folder exists but is locked. This matches the map (requires root).
+- The call log folder returned `No such file or directory`, a different answer than for SMS.
+
+<img width="1115" height="628" alt="14" src="https://github.com/user-attachments/assets/890ec708-1975-4539-80a3-289a8a0aefc0" />
+
+To find out why, the installed packages were listed:
+
+```powershell
+./adb -s <serial> shell pm list packages | findstr contacts
+```
+
+The package `com.samsung.android.providers.contacts` exists on the device. Samsung uses its own package name for the call log provider, so the standard path in the map does not match this device. This was added to the map as a vendor difference.
+
+<img width="1115" height="628" alt="15" src="https://github.com/user-attachments/assets/89507070-9348-4694-9a87-5e2f90257085" />
+
+### Images and files
+
+The shared storage was listed, and the test files were hashed on the device:
+
+```powershell
+./adb -s <serial> shell ls -la /sdcard/DCIM/
+./adb -s <serial> shell ls -la /sdcard/DCIM/Camera/
+./adb -s <serial> shell ls -la /sdcard/Download/
+./adb -s <serial> shell sha256sum <test image> /sdcard/Download/Budget.csv /sdcard/Download/meeting_notes.txt
+./adb -s <serial> shell content query --uri content://media/external/images/media
+./adb -s <serial> shell ls /sdcard/Android/data/
+```
+
+<img width="1115" height="628" alt="16" src="https://github.com/user-attachments/assets/65361427-e2e0-4e5a-85b6-628f5657cf0c" /> The contents of `DCIM`, `DCIM/Camera` and `Download`, listed with `ls -la` over ADB without root. The test image is in `DCIM` with a size of 5,646 bytes.
+
+<img width="1115" height="628" alt="17" src="https://github.com/user-attachments/assets/566e84f8-4f48-46c2-957e-3d892d0a61ad" /> SHA-256 for the test image and two test files, calculated on the device. All three values are identical to `ground_truth.json`.
+
+<img width="1115" height="628" alt="18" src="https://github.com/user-attachments/assets/14fb4f2d-3f8f-4d9d-85f0-ad2063022f59" /> The device's image index (MediaStore), read over ADB without root. 12 images are listed, among them the test image (row 6) and two camera images.
+
+<img width="1115" height="704" alt="19" src="https://github.com/user-attachments/assets/ab5b68e1-3bfd-44de-88c9-23874bf6822a" /> The folder `Android/data` can be listed over ADB without root on the Samsung A15 with Android 16.
+
+What this shows compared to the map:
+
+- Images and files can be reached without root. This matches the map.
+- The hash values match exactly. The files have not changed since they were added.
+- Screenshots are stored in `DCIM/Screenshots`, not in `Pictures/`. This is a Samsung difference.
+- `Android/data` could be read. The map says not to count on this, so this is a new vendor difference.
+
+**Note on timestamps.** The test image has three different times, depending on where it is read:
+
+| Source | Time |
+|---|---|
+| File name / EXIF | 12 Dec 15:30 |
+| File system (modified) | 15 Dec 09:56 |
+| MediaStore `date_added` | 15 Dec 12:34 |
+
+This matters for the timeline analysis, since the time depends on where it is read.
+
+`sms.xml`, `calls.xml` and `contacts.vcf` were still in `Download`, but SMS and calls had not been imported yet. This explains the empty results above.
+
+### Test data, round 2: calls and SMS
+
+The first round of test data (2026-12-15) added files, one image with GPS data and contacts. SMS and calls could not be imported without a Google account. An attempt with the app *SMS Backup & Restore* also failed.
+
+In the second round (2026-12-18), calls and SMS were written directly to the content providers over ADB. **This is preparation of the test device and changes data on the phone. It must never be done on a device that holds evidence.**
+
+**Calls.** Six test calls were inserted with `content insert`, one command per call:
+
+```powershell
+./adb -s <serial> shell content insert --uri content://call_log/calls --bind number:s:<number> --bind type:i:<type> --bind date:l:<epoch ms> --bind duration:i:<seconds>
+```
+
+<img width="1115" height="704" alt="20" src="https://github.com/user-attachments/assets/7fd12d5c-5c04-4e8e-a412-14618a15299e" /> Six test calls inserted into the call log with `content insert` over ADB.
+
+<img width="1115" height="704" alt="21" src="https://github.com/user-attachments/assets/8ddaaeb8-5336-4adf-8160-06eb37347a23" /> The call log checked over ADB without root. Six rows with number, type and time, all matching `calls.xml` and `ground_truth.json`.
+
+**SMS.** The same approach did not work for SMS:
+
+<img width="1115" height="704" alt="22" src="https://github.com/user-attachments/assets/9301edb0-f36e-4687-9362-83c68d9e2209" /> Attempt to insert an SMS over ADB. Android silently rejected it (`No result found.`), since only the default SMS app may write SMS.
+
+The SMS protection (AppOps `WRITE_SMS`) was temporarily lifted for the `shell` user, the SMS were inserted, and the protection was then restored:
+
+```powershell
+./adb -s <serial> shell appops set com.android.shell WRITE_SMS allow
+./adb -s <serial> shell content insert --uri content://sms --bind address:s:<number> --bind body:s:"<text>" --bind type:i:<1 or 2> --bind date:l:<epoch ms>
+./adb -s <serial> shell appops set com.android.shell WRITE_SMS default
+```
+
+<img width="1115" height="704" alt="23" src="https://github.com/user-attachments/assets/44aa7fe0-e653-4ae0-87b1-7795580f23d7" /> The SMS protection (AppOps `WRITE_SMS`) temporarily lifted for ADB, and 7 test SMS inserted.
+
+Seven of eight SMS were inserted. The eighth contains Swedish characters (å, ä, ö), which were not passed correctly through PowerShell and ADB, so it was left out.
+
+After this, the contacts were imported (see *Test data* above) and a number of websites were visited in Chrome. These are different from the ones listed in `ground_truth.json`.
+
+### Timeline, 2026-12-18
+
+| Time | What |
+|---|---|
+| 09:37 | Logging started (PowerShell transcript) |
+| 09:38–09:40 | Identification: model, Android version, no root |
+| 09:43–09:45 | SMS and call log: access tested (empty), Samsung package found |
+| 09:50 | Images and files: listing, SHA-256, MediaStore, `Android/data` |
+| 10:05–10:10 | *SMS Backup & Restore* tested, failed |
+| 10:12–10:15 | Connection lost and restored |
+| 10:16 | 6 calls inserted over ADB (preparation) |
+| 10:18 | SMS over ADB rejected by AppOps |
+| 10:20–10:22 | Protection temporarily lifted, 7 SMS inserted (preparation) |
+| ~10:25 | Protection restored, contacts imported, Chrome visits made |
+| **10:26** | **Starting point for the test data** |
+
+Earlier events on the device:
+
+- 15 Dec 09:56: test files added to the device
+- 16 Dec 17:13: the two camera images taken
+
+### Test data at the starting point
+
+At 2026-12-18 10:26 the test device (Samsung SM-A155F, Android 16) contains:
+
+- 6 calls
+- 7 SMS
+- 5 contacts
+- 3 test files, plus the import files left in `Download`
+- 2 camera images
+- Screenshots
+- Chrome visits
+
+Everything that is added to the device after this time is not part of the test data.
+
+### App-private data (root only)
+
+Finally, the app-private folders for the browsers and Google Messages were checked:
+
+- Chrome, Samsung Internet and Google Messages all returned `Permission denied`. They require root. This matches the map.
+- The readable part of Chrome's folder only contains `files/`, no history. This matches the map.
+- The image index exists in three packages on Samsung: Google's, the old Android one and Samsung's own. Which of them holds the database cannot be seen without root. This does not matter for the tool, since it reads through `content://media`.
+
+<img width="1115" height="704" alt="24" src="https://github.com/user-attachments/assets/5cdc9b36-0a76-4b27-ae98-9d1c5fde24a4" />
+
+### Result of the verification
+
+| Result | Count | What |
+|---|---|---|
+| Matched the map | 11 | |
+| Differed | 2 | Samsung's package name for the call log, and the screenshot folder (`DCIM/Screenshots`) |
+| Uncertain | 2 | Which package holds the image index database, and that `Android/data` could be read |
+
+**Main lesson for the tool:** use the `content://` URIs, not file paths. They worked even though Samsung uses different package names.
+
+
 ## References
 
 [1] Association of Chief Police Officers, *ACPO Good Practice Guide for Digital Evidence*, ver. 5, 2012.
