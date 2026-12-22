@@ -43,8 +43,27 @@ Requires Python 3.10+ and [Android platform-tools](https://developer.android.com
    platform-tools folder with `--adb`:
 
 ```powershell
-android-acquisition --adb E:\platform-tools-latest-windows\platform-tools --serial R58X409D2EB --examiner "Karin Ekenberg" --case-id TEST-01
+android-acquisition --adb E:\platform-tools-latest-windows\platform-tools --serial R58X409D2EB --examiner "Karin Ekenberg" --case-id TEST-01 --sms --calls
 ```
+
+### Choose artifacts
+
+Only what the case needs is acquired. Choose with flags, or leave them out to get a menu:
+
+| Flag | Artifact | How (no root) |
+|---|---|---|
+| `--sms` | SMS and MMS | `adb exec-out content query --uri content://sms` and `content://mms` |
+| `--calls` | Call log | `content://call_log/calls` |
+| `--images` | Images in `/sdcard/DCIM` and `/sdcard/Pictures` + MediaStore index | `sha256sum` on the phone, `adb pull -a`, SHA-256 again on the computer |
+| `--all` | All of the above | |
+
+`--artifacts sms calls` does the same by name. Unknown names and artifacts that
+need root (`chrome`, `browser`, `rcs`) are refused with a clear message. The
+choice, and how it was made (flags or menu), is written to the audit log.
+
+For images the hash on the phone and the hash of the copy must match; a
+difference is logged as an error. Content provider output is saved byte for byte
+as text under `data/<artifact>/`.
 
 The tool checks that adb exists and that the device is connected and authorized,
 then reads manufacturer, model, serial, Android version, SDK level, security patch

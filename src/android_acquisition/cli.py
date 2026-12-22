@@ -9,7 +9,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from android_acquisition import __version__
+from android_acquisition import artifacts
+from android_acquisition.acquire import acquire
 from android_acquisition.adb import Adb, AdbError, DeviceInfo
+from android_acquisition.artifacts import ARTIFACTS, SelectionError
 from android_acquisition.audit_log import AuditLog, verify_run
 
 IMEI_NOT_READ = "not read: needs root on Android 10+ (dial *#06# and use --imei)"
@@ -26,11 +29,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--examiner", help="Name or ID of the person running the acquisition (required, logged)")
     parser.add_argument("--case-id", help="Case or investigation identifier (written to the log)")
     parser.add_argument("--imei", help="IMEI read by the examiner from the phone (*#06#), logged as entered by hand")
-    parser.add_argument(
+    group = parser.add_argument_group("artifacts (without any of these, a menu is shown)")
+    for artifact in ARTIFACTS.values():
+        group.add_argument(f"--{artifact.name}", action="store_true", help=artifact.label)
+    group.add_argument("--all", action="store_true", help="All artifacts above")
+    group.add_argument(
         "--artifacts",
         nargs="+",
         default=[],
-        help="Artifacts to acquire, e.g. sms calls images browser (see artifacts.py)",
+        metavar="NAME",
+        help=f"Same as the flags, by name: {' '.join(ARTIFACTS)} or all",
     )
     parser.add_argument("--output", default="extractions", help="Output folder (never committed to git)")
     parser.add_argument(
@@ -59,6 +67,18 @@ def device_record(info: DeviceInfo, imei: str | None) -> dict[str, str]:
     return data
 
 
+def choose_artifacts(args: argparse.Namespace) -> tuple[list[str] | None, str]:
+    """Return (chosen names, how they were chosen). Raises SelectionError on a bad choice."""
+    names = [n for n in ARTIFACTS if getattr(args, n)] + list(args.artifacts)
+    if args.all:
+        names.append("all")
+    if names:
+        return artifacts.validate(names), "flags"
+    if not sys.stdin.isatty():
+        raise SelectionError(f"No artifact chosen. Use flags such as --sms --calls, or --all.")
+    return artifacts.ask(), "menu"
+
+
 def run_verify(folder: str) -> int:
     result = verify_run(folder)
     for line in result.ok_lines:
@@ -80,6 +100,15 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
+        chosen, how = choose_artifacts(args)
+    except SelectionError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    if chosen is None:
+        print("Nothing chosen, nothing was done.")
+        return 0
+
+    try:
         adb = Adb(args.adb)
     except AdbError as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -90,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     folder = Path(args.output) / f"{args.serial or 'device'}_{run_id}"
     log = AuditLog(folder, examiner=args.examiner, case_id=args.case_id)
     log.start(sys.argv if argv is None else ["android-acquisition", *argv])
+    log.record("artifacts_selected", artifacts=chosen, selected_by=how, not_available_without_root=artifacts.ROOT_ONLY)
     adb.on_command = log.command  # every adb command goes straight into the log
 
     try:
@@ -113,7 +143,18 @@ def main(argv: list[str] | None = None) -> int:
     info_path.write_text(json.dumps(device, indent=2, ensure_ascii=False), encoding="utf-8")
     log.add_file(info_path, source="adb shell getprop")
 
-    # TODO (#6, #12, #13): acquire artifacts, each file via log.add_file().
+    print()
+    for name in chosen:
+        print(f"Acquiring {name} ...")
+        try:
+            result = acquire(adb, log, name)
+        except AdbError as exc:
+            log.error(str(exc), artifact=name)
+            print(f"  Error: {exc}", file=sys.stderr)
+            continue
+        print(f"  {result.files} file(s), {result.bytes} bytes")
+        for problem in result.problems:
+            print(f"  Problem: {problem}")
 
     log_hash = log.close()
     print()
