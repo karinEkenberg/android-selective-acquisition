@@ -141,7 +141,7 @@ class AuditLog:
     def error(self, message: str, **fields: Any) -> dict[str, Any]:
         return self.record("error", status="FAIL", message=message, **fields)
 
-    def add_file(self, path: str | Path, source: str) -> dict[str, Any]:
+    def add_file(self, path: str | Path, source: str, **extra: Any) -> dict[str, Any]:
         """Hash a file in data/ right after it was written, log it and add it to hashes.sha256.
 
         The file is made read-only once it is hashed.
@@ -166,6 +166,7 @@ class AuditLog:
             file=rel,
             bytes=size,
             sha256=digest,
+            **extra,
         )
 
     def close(self) -> str:

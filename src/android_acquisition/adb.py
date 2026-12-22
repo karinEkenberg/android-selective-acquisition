@@ -180,6 +180,39 @@ class Adb:
             raise AdbError(f"adb {' '.join(args)} failed: {error}")
         return result.stdout
 
+    def run_to_file(self, path: str | Path, *args: str) -> int:
+        """Run adb and write its stdout byte for byte to a file. Returns the exit code.
+
+        Used with "exec-out", which passes data through unchanged (no line-ending
+        conversion), so the file holds exactly what the device returned.
+        """
+        command = [self.adb]
+        if self.serial:
+            command += ["-s", self.serial]
+        command += list(args)
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        started = utc_now()
+        try:
+            with open(path, "wb") as out:
+                result = subprocess.run(command, stdout=out, stderr=subprocess.PIPE, timeout=self.timeout)
+        except subprocess.TimeoutExpired as exc:
+            message = f"adb did not answer within {self.timeout} s: {' '.join(args)}"
+            self._remember(CommandRecord(started, utc_now(), command, -1, 0, message))
+            raise AdbError(message) from exc
+        except OSError as exc:
+            message = f"Could not start adb ({self.adb}): {exc}"
+            self._remember(CommandRecord(started, utc_now(), command, None, 0, message))
+            raise AdbError(message) from exc
+
+        stderr = result.stderr.decode("utf-8", errors="replace").strip()
+        error = (stderr or f"exit code {result.returncode}") if result.returncode != 0 else None
+        self._remember(
+            CommandRecord(started, utc_now(), command, result.returncode, path.stat().st_size, error)
+        )
+        return result.returncode
+
     def version(self) -> str:
         """First line of "adb version", e.g. "Android Debug Bridge version 1.0.41"."""
         serial, self.serial = self.serial, None
