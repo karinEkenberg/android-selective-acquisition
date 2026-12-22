@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Callable
 
 DEFAULT_TIMEOUT = 30  # seconds
+NO_SERIAL = "(no serial number)"
 
 # Device properties read with "adb shell getprop <name>".
 DEVICE_PROPERTIES = {
@@ -114,7 +115,12 @@ def parse_devices(output: str) -> list[Device]:
         line = line.strip()
         if not line or line.startswith("List of devices") or line.startswith("*"):
             continue
+        if line.startswith(NO_SERIAL):
+            # USB hiccup: the device answered without its serial number.
+            line = "?" + line[len(NO_SERIAL):]
         parts = line.split()
+        if parts and parts[0] == "?":
+            parts[0] = NO_SERIAL
         if len(parts) < 2:
             continue
         details = dict(p.split(":", 1) for p in parts[2:] if ":" in p)
@@ -246,6 +252,11 @@ class Adb:
 
         if serial:
             matches = [d for d in devices if d.serial == serial]
+            if not matches and any(d.serial == NO_SERIAL for d in devices):
+                raise AdbError(
+                    "A device is connected but did not report its serial number (USB problem). "
+                    "Unplug and reconnect the cable, try another USB port, or run 'adb kill-server'."
+                )
             if not matches:
                 listed = ", ".join(d.serial for d in devices)
                 raise AdbError(f"Device {serial} is not connected. Connected: {listed}")

@@ -94,3 +94,15 @@ def test_device_info(fake_adb):
     # Every getprop call targets the chosen device with -s.
     getprops = [r.command for r in adb.history if "getprop" in r.command]
     assert all(c[1:3] == ["-s", "R58X409D2EB"] for c in getprops)
+
+
+def test_no_serial_number_gives_clear_message(fake_adb):
+    out = (
+        "List of devices attached\n"
+        "(no serial number)     device product:a15nseea model:SM_A155F device:a15 transport_id:1\n"
+        "emulator-5554          offline transport_id:14\n"
+    )
+    devices = parse_devices(out)
+    assert devices[0].serial == "(no serial number)" and devices[0].state == "device"
+    with pytest.raises(AdbError, match="did not report its serial number"):
+        fake_adb(out).connect("R58X409D2EB")
