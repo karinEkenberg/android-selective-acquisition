@@ -43,6 +43,15 @@ def _table(headers: list[str], rows: list[list[Any]]) -> str:
     return f"<table>\n<tr>{head}</tr>\n{body}</table>\n"
 
 
+def _contents(files: list[dict[str, Any]]) -> str:
+    """What the files hold, e.g. "sms.txt: 7 records; mms.txt: 0 records"."""
+    parts = [f"{e['file'].rsplit('/', 1)[-1]}: {e['records']} records" for e in files if "records" in e]
+    copied = sum("records" not in e for e in files)
+    if copied:
+        parts.append(f"{copied} copied file(s)")
+    return "; ".join(parts)
+
+
 def _artifact_rows(entries: list[dict[str, Any]], chosen: list[str]) -> list[list[Any]]:
     finished = {e["artifact"]: e for e in entries if e["event"] == "artifact_end"}
     rows = []
@@ -54,7 +63,7 @@ def _artifact_rows(entries: list[dict[str, Any]], chosen: list[str]) -> list[lis
             result = f"{len(finished[name]['problems'])} problem(s)"
         else:
             result = "OK"
-        rows.append([name, len(files), sum(e["bytes"] for e in files), result])
+        rows.append([name, _contents(files), len(files), sum(e["bytes"] for e in files), result])
     return rows
 
 
@@ -113,7 +122,7 @@ def build_report(
     parts.append("<h2>Artifacts</h2>\n")
     parts.append(f"<p>Chosen by the examiner with: {_text(selected.get('selected_by'))}.</p>\n")
     parts.append(
-        _table(["Artifact", "Files", "Bytes", "Result"], _artifact_rows(entries, selected.get("artifacts", [])))
+        _table(["Artifact", "Contents", "Files", "Bytes", "Result"], _artifact_rows(entries, selected.get("artifacts", [])))
     )
 
     not_chosen = selected.get("not_selected", [])

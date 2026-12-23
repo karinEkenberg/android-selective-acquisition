@@ -24,6 +24,7 @@ from android_acquisition.audit_log import AuditLog
 
 # "content query" prints errors on stdout with exit code 0, so look at the text too.
 CONTENT_ERROR = re.compile(rb"^(Error|.*Exception)", re.MULTILINE)
+ROW_START = re.compile(rb"^Row: (\d+) ", re.MULTILINE)
 WINDOWS_BAD_CHARS = re.compile(r'[<>:"\\|?*]')
 
 
@@ -40,6 +41,19 @@ def uri_file_name(uri: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "_", uri.removeprefix("content://")).strip("_") + ".txt"
 
 
+def count_rows(output: bytes) -> int:
+    """Number of records in "content query" output, where each starts with "Row: <n> ".
+
+    Rows are numbered from 0. Only the next expected number counts, so a message
+    that happens to contain a line like "Row: 3 " is normally not counted.
+    """
+    count = 0
+    for match in ROW_START.finditer(output):
+        if int(match.group(1)) == count:
+            count += 1
+    return count
+
+
 def local_path(base: Path, remote: str) -> Path:
     """Mirror the device path under base, with characters Windows does not allow replaced."""
     parts = [WINDOWS_BAD_CHARS.sub("_", p) for p in remote.strip("/").split("/") if p]
@@ -49,7 +63,7 @@ def local_path(base: Path, remote: str) -> Path:
 def acquire_content(adb: Adb, log: AuditLog, artifact: Artifact, uri: str, result: ArtifactResult) -> None:
     path = log.data_dir / artifact.name / uri_file_name(uri)
     code = adb.run_to_file(path, "exec-out", "content", "query", "--uri", uri)
-    entry = log.add_file(path, source=uri, artifact=artifact.name)
+    entry = log.add_file(path, source=uri, artifact=artifact.name, records=count_rows(path.read_bytes()))
     result.files += 1
     result.bytes += entry["bytes"]
     head = path.read_bytes()[:2000]

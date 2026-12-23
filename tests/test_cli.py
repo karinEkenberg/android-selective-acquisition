@@ -9,6 +9,7 @@ import pytest
 
 from android_acquisition import adb as adb_module
 from android_acquisition import artifacts, cli
+from android_acquisition.acquire import count_rows
 from android_acquisition.manifest import read_manifest
 
 IMAGE = b"\xff\xd8\xff fake jpeg"
@@ -170,10 +171,17 @@ def test_report_summarises_the_run(fake):
     start = log_lines(folder)[0]["timestamp_utc"]
     for text in ("SM-A155F", "R58X409D2EB", "Karin", start, "Finished (UTC)", "Completed without errors"):
         assert text in html
+    assert "sms.txt: 1 records; mms.txt: 0 records" in html
     assert "&lt;T1&gt;" in html and "<T1>" not in html  # input is escaped
     assert "<td>calls</td><td>Not chosen for this run</td>" in html
     assert "Chrome history is app-private" in html
     assert "Hej" not in html and "+46700000001" not in html  # no message content
+
+
+def test_count_rows_ignores_row_text_inside_a_message():
+    output = b"Row: 0 _id=1, body=Hej\nRow: 9 inside the message\nRow: 1 _id=2, body=Hej\n"
+    assert count_rows(output) == 2
+    assert count_rows(b"No result found.\n") == 0
 
 
 def test_failed_copy_is_in_manifest_and_report(fake, capsys):

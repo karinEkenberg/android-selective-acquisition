@@ -34,7 +34,8 @@ end of every run that has started, also when no device was found.
 | `device_sha256` | Hash calculated on the phone before the copy (images only) |
 
 `report.html` is built only from the log entries. It shows counts and errors, not
-the content of messages or images. It also lists what was **not** collected and
+the content of messages or images. SMS, MMS and calls are one text file each, so the
+report also gives the number of records in the file. It also lists what was **not** collected and
 why, so nobody reads a missing artifact as "there was nothing there".
 
 **One hash covers everything.** The hashes of the manifest and the report are
