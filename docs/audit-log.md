@@ -11,11 +11,39 @@ extractions/<serial>_<UTC time>/
     data/                    acquired files (evidence), read-only after hashing
     audit_log.jsonl          the log, one JSON object per line
     audit_log.jsonl.sha256   SHA-256 of the finished log
-    hashes.sha256            SHA-256 of every file in data/
+    hashes.sha256            SHA-256 of every file in data/, written file by file
+    manifest.csv             every file in data/ with SHA-256, size and time
+    report.html              summary of the run
 ```
 
 The `.sha256` files use the same format as `sha256sum`, so they can also be
 checked without this tool (`sha256sum -c` on Linux, `Get-FileHash` in PowerShell).
+
+## Manifest and report
+
+Implemented in `manifest.py` and `report.py` (issue #13). Both are written at the
+end of every run that has started, also when no device was found.
+
+| Column in `manifest.csv` | Meaning |
+|---|---|
+| `file` | Path inside the run folder |
+| `sha256`, `bytes` | Hash and size right after the file was written |
+| `acquired_utc` | When the file had been written and hashed (UTC). Not the file's own date on the phone. |
+| `state` | `complete`, or `incomplete` if a failed command left part of a file |
+| `artifact`, `source` | What it belongs to and where on the phone it came from |
+| `device_sha256` | Hash calculated on the phone before the copy (images only) |
+
+`report.html` is built only from the log entries. It shows counts and errors, not
+the content of messages or images. It also lists what was **not** collected and
+why, so nobody reads a missing artifact as "there was nothing there".
+
+**One hash covers everything.** The hashes of the manifest and the report are
+written to the log before it is closed. The log SHA-256 therefore protects the
+log, the manifest, the report and every file. That is the one to write down.
+The report cannot contain the log hash itself, because it is finished first.
+
+`hashes.sha256` is kept as well: it grows file by file, so it exists even if a run
+is cut off, and `sha256sum -c` can read it.
 
 ## Requirement → implementation
 
@@ -30,8 +58,8 @@ checked without this tool (`sha256sum -c` on Linux, `Get-FileHash` in PowerShell
 | Log integrity / audit hash (NIST IR 8387) | Each entry stores the SHA-256 of the previous one (`prev_entry_sha256`) and of itself (`entry_sha256`). When the run ends the whole log is hashed to `audit_log.jsonl.sha256`. |
 | Algorithm SHA-256, not MD5/SHA-1 alone | SHA-256 only (`hashlib`). |
 | Hash as close to acquisition as possible | `add_file()` hashes immediately after the file is written, before the next command. |
-| Hashes stored separately from the evidence | `hashes.sha256` and `audit_log.jsonl.sha256` sit outside `data/`. |
-| A third party can review and get the same result | `android-acquisition --verify <run folder>` re-checks the log hash, the chain and every file hash. Tool version, Python version, OS and adb version are logged. |
+| Hashes stored separately from the evidence | `manifest.csv`, `hashes.sha256` and `audit_log.jsonl.sha256` sit outside `data/`. |
+| A third party can review and get the same result | `android-acquisition --verify <run folder>` re-checks the log hash, the chain, the manifest, the report and every file. Tool version, Python version, OS and adb version are logged. |
 
 ## IMEI
 

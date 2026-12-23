@@ -20,11 +20,17 @@ Layout of one run folder::
         data/                    acquired files (evidence)
         audit_log.jsonl          the log
         audit_log.jsonl.sha256   hash of the finished log
-        hashes.sha256            SHA-256 of every file in data/
+        hashes.sha256            SHA-256 of every file in data/, written file by file
+        manifest.csv             every file in data/ with SHA-256, size and time
+        report.html              summary of the run
+
+The manifest and the report are written just before the log is closed, and their
+hashes are logged. The hash of the finished log therefore covers all of them.
 """
 
 from __future__ import annotations
 
+import csv
 import getpass
 import hashlib
 import json
@@ -40,10 +46,14 @@ from typing import Any
 from android_acquisition import __version__
 from android_acquisition.adb import CommandRecord, utc_now
 from android_acquisition.hashing import sha256_file
+from android_acquisition.manifest import read_manifest, write_manifest
+from android_acquisition.report import build_report
 
 LOG_NAME = "audit_log.jsonl"
 LOG_HASH_NAME = "audit_log.jsonl.sha256"
 HASHES_NAME = "hashes.sha256"
+MANIFEST_NAME = "manifest.csv"
+REPORT_NAME = "report.html"
 DATA_DIR = "data"
 GENESIS = "0" * 64  # "previous hash" of the first entry
 
@@ -79,6 +89,7 @@ class AuditLog:
         self.prev_hash = GENESIS
         self.closed = False
         self.failures = 0
+        self.entries: list[dict[str, Any]] = []  # same as on disk, used for manifest and report
 
     # --- writing -------------------------------------------------------------
 
@@ -104,6 +115,7 @@ class AuditLog:
             f.flush()
             os.fsync(f.fileno())
         self.prev_hash = entry["entry_sha256"]
+        self.entries.append(entry)
         if status != "SUCCESS":
             self.failures += 1
         return entry
@@ -169,6 +181,41 @@ class AuditLog:
             **extra,
         )
 
+    def _add_leftover_files(self) -> None:
+        """Hash files that an interrupted copy left in data/, and mark them as incomplete.
+
+        Nothing is deleted, and no file in data/ is left out of the manifest.
+        """
+        known = {e["file"] for e in self.entries if e["event"] == "file_acquired"}
+        for path in sorted(p for p in self.data_dir.rglob("*") if p.is_file()):
+            rel = path.relative_to(self.folder).as_posix()
+            if rel not in known:
+                self.error("Incomplete file left by a failed command", file=rel)
+                self.add_file(path, source="unknown (failed command, see log)", state="incomplete")
+
+    def finish(self) -> str:
+        """Write the manifest and the report, log their hashes and close the log.
+
+        Returns the SHA-256 of the log (see close).
+        """
+        self._add_leftover_files()
+        finished = utc_now()
+
+        manifest_path = self.folder / MANIFEST_NAME
+        files = [e for e in self.entries if e["event"] == "file_acquired"]
+        count = write_manifest(manifest_path, files)
+        manifest_hash = sha256_file(manifest_path)
+
+        report_path = self.folder / REPORT_NAME
+        report = build_report(self.entries, finished, MANIFEST_NAME, manifest_hash)
+        report_path.write_text(report, encoding="utf-8", newline="\n")
+
+        self.record("manifest_written", file=MANIFEST_NAME, sha256=manifest_hash, files=count)
+        self.record("report_written", file=REPORT_NAME, sha256=sha256_file(report_path))
+        for p in (manifest_path, report_path):
+            _make_read_only(p)
+        return self.close()
+
     def close(self) -> str:
         """Write the last entry, hash the whole log to a separate file and make both read-only.
 
@@ -214,7 +261,7 @@ def _read_hash_file(path: Path) -> list[tuple[str, str]]:
 
 
 def verify_run(folder: str | Path) -> VerifyResult:
-    """Check a finished run folder: log hash, hash chain and every file hash."""
+    """Check a finished run folder: log, hash chain, manifest, report and every file."""
     folder = Path(folder)
     result = VerifyResult()
     log_path = folder / LOG_NAME
@@ -239,6 +286,7 @@ def verify_run(folder: str | Path) -> VerifyResult:
     chain_problems = []
     prev: str | None = GENESIS
     last_event = None
+    entries: list[dict[str, Any]] = []
     lines = log_path.read_text(encoding="utf-8").splitlines()
     for n, line in enumerate(lines, start=1):
         try:
@@ -247,6 +295,7 @@ def verify_run(folder: str | Path) -> VerifyResult:
             chain_problems.append(f"Line {n} is not valid JSON")
             prev = last_event = None
             continue
+        entries.append(entry)
         if entry.get("seq") != n:
             chain_problems.append(f"Line {n}: seq is {entry.get('seq')}, expected {n}")
         if entry.get("entry_sha256") != _entry_hash(entry):
@@ -262,19 +311,70 @@ def verify_run(folder: str | Path) -> VerifyResult:
     else:
         result.ok_lines.append(f"Hash chain intact: {len(lines)} entries")
 
-    # 3. Every acquired file against hashes.sha256.
+    # 3. The manifest and the report against their hashes in the log.
+    written = {e["event"]: e for e in entries if e.get("event") in ("manifest_written", "report_written")}
+    for event, name in (("manifest_written", MANIFEST_NAME), ("report_written", REPORT_NAME)):
+        if event not in written:
+            continue  # runs made before issue #13 have neither
+        path = folder / name
+        if not path.exists():
+            result.problems.append(f"{name} is missing")
+        elif sha256_file(path) != written[event].get("sha256"):
+            result.problems.append(f"{name} was changed")
+        else:
+            result.ok_lines.append(f"{name} matches its hash in the log")
+
+    # 4. Every file in data/ against hashes.sha256, and against the manifest if there is one.
+    logged = {
+        e["file"]: e["sha256"]
+        for e in entries
+        if e.get("event") == "file_acquired" and "file" in e and "sha256" in e
+    }
+    _verify_files(folder, logged, "manifest_written" in written, result)
+    return result
+
+
+def _verify_files(folder: Path, logged: dict[str, str], has_manifest: bool, result: VerifyResult) -> None:
+    """Compare the hash lists with the log, and every file in data/ with its hash and size."""
+    problems: list[str] = []
+
+    def compare(list_name: str, listed: dict[str, str]) -> None:
+        for name in sorted(listed.keys() | logged.keys()):
+            if name not in listed:
+                problems.append(f"{list_name} does not list {name}, which is in the log")
+            elif listed[name] != logged.get(name):
+                problems.append(f"{list_name} and the log disagree on {name}")
+
     hashes_path = folder / HASHES_NAME
     if hashes_path.exists():
-        pairs = _read_hash_file(hashes_path)
-        bad = 0
-        for digest, name in pairs:
-            file_path = folder / name
-            if not file_path.exists():
-                result.problems.append(f"File missing: {name}")
-                bad += 1
-            elif sha256_file(file_path) != digest:
-                result.problems.append(f"File changed: {name}")
-                bad += 1
-        if not bad:
-            result.ok_lines.append(f"All {len(pairs)} file hashes match")
-    return result
+        listed = {name: digest for digest, name in _read_hash_file(hashes_path)}
+        compare(HASHES_NAME, listed)
+    elif logged:
+        problems.append(f"{HASHES_NAME} is missing")
+
+    sizes: dict[str, int] = {}
+    manifest_path = folder / MANIFEST_NAME
+    if has_manifest and manifest_path.exists():
+        try:
+            rows = read_manifest(manifest_path)
+        except (ValueError, csv.Error) as exc:
+            problems.append(f"{MANIFEST_NAME} cannot be read: {exc}")
+        else:
+            compare(MANIFEST_NAME, {row["file"]: row["sha256"] for row in rows})
+            sizes = {row["file"]: int(row["bytes"]) for row in rows}
+
+    for name, digest in logged.items():
+        path = folder / name
+        if not path.is_file():
+            problems.append(f"File missing: {name}")
+        elif sha256_file(path) != digest or path.stat().st_size != sizes.get(name, path.stat().st_size):
+            problems.append(f"File changed: {name}")
+
+    on_disk = {p.relative_to(folder).as_posix() for p in (folder / DATA_DIR).rglob("*") if p.is_file()}
+    problems += [f"File not in the log: {name}" for name in sorted(on_disk - logged.keys())]
+
+    if not problems and logged:
+        result.ok_lines.append(f"All {len(logged)} file hashes match")
+        if sizes:
+            result.ok_lines.append(f"All {len(sizes)} files match {MANIFEST_NAME} (SHA-256 and size)")
+    result.problems += problems
