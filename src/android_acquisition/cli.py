@@ -13,7 +13,7 @@ from android_acquisition import artifacts
 from android_acquisition.acquire import acquire
 from android_acquisition.adb import Adb, AdbError, DeviceInfo
 from android_acquisition.artifacts import ARTIFACTS, SelectionError
-from android_acquisition.audit_log import AuditLog, verify_run
+from android_acquisition.audit_log import MANIFEST_NAME, REPORT_NAME, AuditLog, verify_run
 
 IMEI_NOT_READ = "not read: needs root on Android 10+ (dial *#06# and use --imei)"
 
@@ -44,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--verify",
         metavar="RUN_FOLDER",
-        help="Check a finished run folder (log hash, hash chain, file hashes) and exit",
+        help="Check a finished run folder (log, hash chain, manifest, report, files) and exit",
     )
     return parser
 
@@ -119,7 +119,13 @@ def main(argv: list[str] | None = None) -> int:
     folder = Path(args.output) / f"{args.serial or 'device'}_{run_id}"
     log = AuditLog(folder, examiner=args.examiner, case_id=args.case_id)
     log.start(sys.argv if argv is None else ["android-acquisition", *argv])
-    log.record("artifacts_selected", artifacts=chosen, selected_by=how, not_available_without_root=artifacts.ROOT_ONLY)
+    log.record(
+        "artifacts_selected",
+        artifacts=chosen,
+        selected_by=how,
+        not_selected=[name for name in ARTIFACTS if name not in chosen],
+        not_available_without_root=artifacts.ROOT_ONLY,
+    )
     adb.on_command = log.command  # every adb command goes straight into the log
 
     try:
@@ -128,9 +134,10 @@ def main(argv: list[str] | None = None) -> int:
         info = adb.device_info()
     except AdbError as exc:
         log.error(str(exc))
-        log_hash = log.close()
+        log_hash = log.finish()
         print(f"Error: {exc}", file=sys.stderr)
         print(f"Audit log: {log.path}  (SHA-256 {log_hash})")
+        print(f"Report:    {folder / REPORT_NAME}")
         return 1
 
     device = device_record(info, args.imei)
@@ -156,10 +163,12 @@ def main(argv: list[str] | None = None) -> int:
         for problem in result.problems:
             print(f"  Problem: {problem}")
 
-    log_hash = log.close()
+    log_hash = log.finish()
     print()
     print(f"Run folder:     {folder}")
     print(f"Audit log:      {log.path.name}")
+    print(f"Manifest:       {MANIFEST_NAME}")
+    print(f"Report:         {REPORT_NAME}")
     print(f"Log SHA-256:    {log_hash}")
     print("Write the log SHA-256 in your case notes. Check the run later with:")
     print(f"  android-acquisition --verify {folder}")

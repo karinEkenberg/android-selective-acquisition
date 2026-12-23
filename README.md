@@ -16,6 +16,7 @@ src/android_acquisition/   the tool
   hashing.py               SHA-256 hashing
   audit_log.py             chain-of-custody log
   manifest.py              hash manifest after each run
+  report.py                summary report after each run
 tests/                     automated tests
   protocols/               written test protocols
 docs/                      standards, legal notes, artifact mapping
@@ -74,6 +75,12 @@ file is hashed with SHA-256. The output goes to `extractions/<serial>_<UTC time>
 (never committed to git). See [docs/audit-log.md](docs/audit-log.md) for the
 fields and how they map to the requirements.
 
+After each run, also when it fails, two files are written next to `data/`:
+
+- `manifest.csv`: every acquired file with SHA-256, size and time
+- `report.html`: device, artifacts, start and end time, what was not collected and
+  any errors. Opens in any browser, offline, and can be printed to PDF.
+
 The IMEI cannot be read over adb without root on Android 10+. Dial `*#06#` on the
 phone and add `--imei <number>` if it should be in the log.
 
@@ -86,8 +93,10 @@ The ADB environment variable can be used instead of `--adb`.
 android-acquisition --verify extractions\R58X409D2EB_20261221T140000Z
 ```
 
-Checks the log against its stored hash, the hash chain between entries, and every
-acquired file against `hashes.sha256`. Anyone with the folder can run it.
+Checks the log against its stored hash, the hash chain between entries, the
+manifest and the report against their hashes in the log, and every file in
+`data/` against the manifest. Changed, missing and added files are reported.
+Anyone with the folder can run it.
 
 ## Rules
 
