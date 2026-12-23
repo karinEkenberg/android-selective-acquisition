@@ -20,6 +20,7 @@ h2 { font-size: 1.15rem; margin-top: 2rem; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: .4rem .6rem;
          border-bottom: 1px solid #ccc; overflow-wrap: anywhere; }
+th { overflow-wrap: normal; }
 table.facts th { width: 14rem; }
 .result { padding: .6rem .8rem; border: 2px solid; font-weight: 600; }
 .ok { color: #14602b; } .fail { color: #a11212; }
@@ -150,7 +151,7 @@ def build_report(
     parts.append(
         _facts(
             [
-                ("Files in manifest", f"{len(files)} (including device_info.json when a device was found)"),
+                ("Files in manifest", f"{len(files)}" + (" (including device_info.json)" if device else "")),
                 ("Manifest", manifest_name),
                 ("Manifest SHA-256", manifest_sha256),
             ]
